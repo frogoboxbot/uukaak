@@ -3,5 +3,10 @@
     "key": "toggle_piracy_checker",
     "state": false,
     "value": "true"
+  },
+  {
+    "key": "toggle_frogo_url_ads",
+    "state": true,
+    "value": "true"
   }
 ]
