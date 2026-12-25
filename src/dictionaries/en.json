@@ -55,7 +55,8 @@
     "feat4Title": "PWA & High Performance",
     "feat4Desc": "Offline-first Serwist Service Worker and Next.js 16 Server Components.",
     "previewTitle": "JSON Data Preview Catalog (src/data/lo)",
-    "previewDesc": "Real-time sample of music collection, feature toggles, and monetization config."
+    "previewDesc": "Real-time sample of music collection, feature toggles, and monetization config.",
+    "privateCatalogNotice": "JSON data catalog is restricted to authenticated admins"
   },
   "cms": {
     "musicTitle": "Music Collection (`music.json`)",
@@ -78,7 +79,15 @@
     "confirmDelete": "Are you sure you want to delete this data?",
     "confirmDeleteDesc": "This action will remove the JSON record and trigger a commit push to GitHub.",
     "encryptedBadge": "AES-256 Encrypted",
-    "obfuscatedBadge": "Sqids Obfuscated ID"
+    "obfuscatedBadge": "Sqids Obfuscated ID",
+    "storageGithub": "GitHub API Live",
+    "storageLocal": "Local Disk (GITHUB_TOKEN not set)",
+    "previewDiffTitle": "Diff Preview & Validation Before Commit",
+    "commitMessageLabel": "Git Commit Message",
+    "confirmCommit": "Confirm & Commit",
+    "validationPassed": "JSON schema valid & safe for server output",
+    "validationFailed": "Schema validation failed — commit blocked",
+    "noDiffChanges": "No changes detected in JSON file."
   },
   "auth": {
     "loginTitle": "Administrator Sign In",
@@ -87,7 +96,8 @@
     "passwordPlaceholder": "Enter password...",
     "submitLogin": "Sign In to Dashboard",
     "invalidPassword": "Invalid admin password!",
-    "logoutSuccess": "Successfully logged out from admin session."
+    "logoutSuccess": "Successfully logged out from admin session.",
+    "envMissingWarning": "ADMIN_PASSWORD is not configured in server environment variables. Login is disabled until configured."
   },
   "metadata": {
     "title": "UukAak JSON CMS — Amir App",

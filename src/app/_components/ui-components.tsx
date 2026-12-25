@@ -154,19 +154,23 @@ export function Modal({
   isOpen,
   onClose,
   title,
+  maxWidthClass = "max-w-lg",
   children,
 }: {
   isOpen: boolean;
   onClose: () => void;
   title: string;
+  maxWidthClass?: string;
   children: ReactNode;
 }) {
   if (!isOpen) return null;
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-sm animate-fadeIn">
-      <div className="relative w-full max-w-lg glass-panel rounded-2xl p-6 shadow-2xl bg-white/95 dark:bg-slate-900/95 border border-slate-200 dark:border-slate-800">
-        <div className="flex items-center justify-between pb-4 border-b border-slate-200 dark:border-slate-800">
+      <div
+        className={`relative w-full ${maxWidthClass} max-h-[90vh] flex flex-col glass-panel rounded-2xl p-6 shadow-2xl bg-white/95 dark:bg-slate-900/95 border border-slate-200 dark:border-slate-800`}
+      >
+        <div className="flex items-center justify-between pb-4 border-b border-slate-200 dark:border-slate-800 shrink-0">
           <h3 className="text-xl font-bold text-slate-900 dark:text-slate-100">{title}</h3>
           <button
             onClick={onClose}
@@ -176,7 +180,7 @@ export function Modal({
             ✕
           </button>
         </div>
-        <div className="pt-4">{children}</div>
+        <div className="pt-4 overflow-y-auto flex-1">{children}</div>
       </div>
     </div>
   );

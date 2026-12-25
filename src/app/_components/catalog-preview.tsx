@@ -13,12 +13,14 @@ export function CatalogPreview({
   projectFolders = [],
   currentFolder = "",
   dictCms,
+  basePath = "/admin/preview",
 }: {
   musicList: MusicItem[];
   toggleList: ToggleItem[];
   monetizeConfig: MonetizeConfig | null;
   projectFolders?: ProjectFolder[];
   currentFolder?: string;
+  basePath?: string;
   dictCms: {
     musicTitle: string;
     toggleTitle: string;
@@ -45,7 +47,7 @@ export function CatalogPreview({
 
   const handleFolderChange = (e: React.ChangeEvent<HTMLSelectElement>) => {
     const folder = e.target.value;
-    router.push(`/?folder=${encodeURIComponent(folder)}#catalog`);
+    router.push(`${basePath}?folder=${encodeURIComponent(folder)}`);
   };
 
   const handleSearchChange = (e: React.ChangeEvent<HTMLInputElement>) => {

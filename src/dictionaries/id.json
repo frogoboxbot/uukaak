@@ -55,7 +55,8 @@
     "feat4Title": "PWA & Performa Tinggi",
     "feat4Desc": "Dukungan Serwist Service Worker offline-first dan Next.js 16 Server Components.",
     "previewTitle": "Katalog Preview Data JSON (src/data/lo)",
-    "previewDesc": "Sampel real-time dari koleksi musik, toggle konfigurasi, dan monetisasi aplikasi."
+    "previewDesc": "Sampel real-time dari koleksi musik, toggle konfigurasi, dan monetisasi aplikasi.",
+    "privateCatalogNotice": "Katalog data JSON hanya dapat diakses setelah login admin"
   },
   "cms": {
     "musicTitle": "Koleksi Musik (`music.json`)",
@@ -78,7 +79,15 @@
     "confirmDelete": "Apakah Anda yakin ingin menghapus data ini?",
     "confirmDeleteDesc": "Tindakan ini akan menghapus record JSON dan melakukan commit push ke GitHub.",
     "encryptedBadge": "AES-256 Encrypted",
-    "obfuscatedBadge": "Sqids Obfuscated ID"
+    "obfuscatedBadge": "Sqids Obfuscated ID",
+    "storageGithub": "GitHub API Live",
+    "storageLocal": "Local Disk (GITHUB_TOKEN nonaktif)",
+    "previewDiffTitle": "Preview Diff & Validasi Sebelum Commit",
+    "commitMessageLabel": "Pesan Commit Git",
+    "confirmCommit": "Konfirmasi & Commit",
+    "validationPassed": "Skema JSON valid & aman untuk output server",
+    "validationFailed": "Validasi skema gagal — commit diblokir",
+    "noDiffChanges": "Tidak ada perubahan pada file JSON."
   },
   "auth": {
     "loginTitle": "Masuk Administrator",
@@ -87,7 +96,8 @@
     "passwordPlaceholder": "Masukkan kata sandi...",
     "submitLogin": "Masuk ke Dashboard",
     "invalidPassword": "Kata sandi admin tidak valid!",
-    "logoutSuccess": "Berhasil keluar dari sesi admin."
+    "logoutSuccess": "Berhasil keluar dari sesi admin.",
+    "envMissingWarning": "ADMIN_PASSWORD belum diset di environment server. Login dinonaktifkan sampai variabel env dikonfigurasi."
   },
   "metadata": {
     "title": "UukAak JSON CMS — Amir App",

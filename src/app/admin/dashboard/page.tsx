@@ -3,13 +3,16 @@ import { redirect } from "next/navigation";
 import { getCurrentDictionary } from "@/lib/i18n-server";
 import { isAdminAuthenticated } from "@/lib/admin-auth";
 import { getMusicList, getToggleList, getMonetizeConfig, getAllProjectFolders } from "@/lib/lo-cms";
+import { getStorageConfig } from "@/lib/github-sync";
 import { Header } from "@/app/_components/header";
 import { Footer } from "@/app/_components/footer";
 import { DashboardClient } from "./dashboard-client";
 
+export const dynamic = "force-dynamic";
+
 export const metadata: Metadata = {
   title: "Admin Dashboard — UukAak JSON CMS",
-  description: "Kelola data JSON src/data/lo dengan CRUD, Enkripsi, & GitHub Commit Push Sync",
+  description: "Kelola data JSON src/data/lo dengan validasi skema, diff preview, & GitHub Contents API Sync",
 };
 
 export default async function AdminDashboardPage({
@@ -24,6 +27,7 @@ export default async function AdminDashboardPage({
   }
 
   const { dict } = await getCurrentDictionary();
+  const storage = getStorageConfig();
   const projectFolders = await getAllProjectFolders();
   const { items: musicList, selectedFolder } = await getMusicList(targetFolder);
   const { items: toggleList } = await getToggleList(selectedFolder);
@@ -40,6 +44,11 @@ export default async function AdminDashboardPage({
           monetizeConfig={monetizeConfig}
           projectFolders={projectFolders}
           currentFolder={selectedFolder}
+          storageInfo={{
+            mode: storage.mode,
+            repoFullName: `${storage.owner}/${storage.repo}`,
+            branch: storage.branch,
+          }}
           dictCms={dict.cms}
         />
       </main>

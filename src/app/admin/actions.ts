@@ -2,13 +2,71 @@
 
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
-import { verifyAdminPassword, createAdminSession, deleteAdminSession, isAdminAuthenticated } from "@/lib/admin-auth";
-import { getMusicList, saveMusicList, getToggleList, saveToggleList, createNewProjectFolder } from "@/lib/lo-cms";
-import { pushJsonCommit } from "@/lib/github-sync";
-import { deobfuscateId } from "@/lib/obfuscator";
+import {
+  verifyAdminPassword,
+  createAdminSession,
+  deleteAdminSession,
+  isAdminAuthenticated,
+  isAdminPasswordConfigured,
+} from "@/lib/admin-auth";
+import {
+  commitLoFileContent,
+  createNewProjectFolder,
+  readLoFileSnapshot,
+} from "@/lib/lo-cms";
+import {
+  formatLoJson,
+  isAllowedLoFileName,
+  normalizeRelativeFolderPath,
+  validateLoJsonString,
+  type LoDataFileName,
+} from "@/lib/lo-schema";
+import { computeLineDiff, type JsonDiffResult } from "@/lib/json-diff";
+import { getStorageConfig } from "@/lib/github-sync";
 
-export async function loginAdminAction(prevState: { error?: string } | null, formData: FormData) {
-  const password = formData.get("password") as string;
+export interface PreviewChangeInput {
+  relativeFolder: string;
+  fileName: LoDataFileName;
+  proposedJson: string;
+  commitMessage: string;
+}
+
+export interface PreviewChangeResult {
+  success: boolean;
+  valid: boolean;
+  errors: string[];
+  warnings: string[];
+  repoPath: string;
+  relativeFolder: string;
+  fileName: LoDataFileName;
+  beforeJson: string;
+  afterJson: string;
+  diff: JsonDiffResult | null;
+  baseSha?: string;
+  storageMode: "github" | "local";
+  commitMessage: string;
+  message?: string;
+}
+
+export interface CommitChangeResult {
+  success: boolean;
+  message: string;
+  mode: "github" | "local";
+  pushed: boolean;
+  commitHash: string;
+  commitUrl?: string;
+}
+
+export async function loginAdminAction(
+  prevState: { error?: string } | null,
+  formData: FormData
+): Promise<{ error?: string }> {
+  void prevState;
+  if (!isAdminPasswordConfigured()) {
+    return { error: "ADMIN_PASSWORD belum diatur di environment server." };
+  }
+
+  const password = (formData.get("password") as string) || "";
   if (!password) {
     return { error: "Kata sandi tidak boleh kosong." };
   }
@@ -22,215 +80,191 @@ export async function loginAdminAction(prevState: { error?: string } | null, for
   redirect("/admin/dashboard");
 }
 
-export async function logoutAdminAction() {
+export async function logoutAdminAction(): Promise<never> {
   await deleteAdminSession();
   redirect("/admin/login");
 }
 
-export async function createMusicAction(formData: FormData) {
+/**
+ * Validates proposed JSON changes strictly and builds a unified diff against current source-of-truth.
+ */
+export async function previewJsonChangeAction(input: PreviewChangeInput): Promise<PreviewChangeResult> {
   const isAuth = await isAdminAuthenticated();
-  if (!isAuth) throw new Error("Unauthorized");
+  const storageMode = getStorageConfig().mode;
 
-  const music_title = (formData.get("music_title") as string) || "";
-  const music_url = (formData.get("music_url") as string) || "";
-  const base_url = (formData.get("base_url") as string) || "/kpop-s01-music-bank-remote-data-source/src/main/api/v1/music/vol/01/";
-  const selectedFolder = (formData.get("selectedFolder") as string) || undefined;
-
-  if (!music_title || !music_url) {
-    return { success: false, message: "Judul dan URL musik wajib diisi." };
+  if (!isAuth) {
+    return {
+      success: false,
+      valid: false,
+      errors: ["Unauthorized: sesi admin tidak aktif."],
+      warnings: [],
+      repoPath: "",
+      relativeFolder: input.relativeFolder,
+      fileName: input.fileName,
+      beforeJson: "",
+      afterJson: "",
+      diff: null,
+      storageMode,
+      commitMessage: input.commitMessage,
+    };
   }
 
-  const { items, filePath } = await getMusicList(selectedFolder);
-  if (!filePath) return { success: false, message: "File music.json tidak ditemukan." };
-
-  const rawItems = items.map((i) => ({
-    base_url: i.base_url,
-    music_title: i.music_title,
-    music_url: i.music_url,
-  }));
-
-  rawItems.unshift({ base_url, music_title, music_url });
-  const saved = await saveMusicList(filePath, rawItems);
-
-  if (saved) {
-    const commit = await pushJsonCommit("music.json", "CREATE", music_title);
-    revalidatePath("/admin/dashboard");
-    revalidatePath("/");
-    return { success: true, message: `Berhasil menambahkan musik ke ${selectedFolder || 'proyek'}! Commit Hash: ${commit.commitHash}` };
+  const safeFolder = normalizeRelativeFolderPath(input.relativeFolder);
+  if (!safeFolder || !isAllowedLoFileName(input.fileName)) {
+    return {
+      success: false,
+      valid: false,
+      errors: ["Target folder atau nama file tidak valid."],
+      warnings: [],
+      repoPath: "",
+      relativeFolder: input.relativeFolder,
+      fileName: input.fileName,
+      beforeJson: "",
+      afterJson: "",
+      diff: null,
+      storageMode,
+      commitMessage: input.commitMessage,
+    };
   }
 
-  return { success: false, message: "Gagal menyimpan ke file JSON." };
+  let snapshot;
+  try {
+    snapshot = await readLoFileSnapshot(safeFolder, input.fileName);
+  } catch (err) {
+    return {
+      success: false,
+      valid: false,
+      errors: [`Gagal membaca file sumber: ${(err as Error).message}`],
+      warnings: [],
+      repoPath: `src/data/lo/${safeFolder}/${input.fileName}`,
+      relativeFolder: safeFolder,
+      fileName: input.fileName,
+      beforeJson: "",
+      afterJson: "",
+      diff: null,
+      storageMode,
+      commitMessage: input.commitMessage,
+    };
+  }
+
+  const beforeJson = snapshot?.exists ? snapshot.content.replace(/\r\n/g, "\n").trimEnd() : "";
+  const repoPath = snapshot?.repoPath || `src/data/lo/${safeFolder}/${input.fileName}`;
+  const validation = validateLoJsonString(input.fileName, input.proposedJson);
+
+  if (!validation.valid || !validation.data) {
+    return {
+      success: true,
+      valid: false,
+      errors: validation.errors,
+      warnings: validation.warnings,
+      repoPath,
+      relativeFolder: safeFolder,
+      fileName: input.fileName,
+      beforeJson,
+      afterJson: input.proposedJson,
+      diff: null,
+      baseSha: snapshot?.sha,
+      storageMode,
+      commitMessage: input.commitMessage,
+    };
+  }
+
+  const afterJson = formatLoJson(validation.data);
+  const diff = computeLineDiff(beforeJson, afterJson);
+
+  return {
+    success: true,
+    valid: true,
+    errors: [],
+    warnings: validation.warnings,
+    repoPath,
+    relativeFolder: safeFolder,
+    fileName: input.fileName,
+    beforeJson,
+    afterJson,
+    diff,
+    baseSha: snapshot?.sha,
+    storageMode,
+    commitMessage: input.commitMessage.trim() || `cms(${input.fileName}): UPDATE`,
+  };
 }
 
-export async function updateMusicAction(formData: FormData) {
+/**
+ * Re-validates JSON on the server and commits it via GitHub Contents API (or local disk).
+ */
+export async function commitJsonChangeAction(input: {
+  relativeFolder: string;
+  fileName: LoDataFileName;
+  jsonString: string;
+  commitMessage: string;
+  expectedSha?: string;
+}): Promise<CommitChangeResult> {
   const isAuth = await isAdminAuthenticated();
-  if (!isAuth) throw new Error("Unauthorized");
-
-  const obfuscatedId = formData.get("obfuscatedId") as string;
-  const music_title = formData.get("music_title") as string;
-  const music_url = formData.get("music_url") as string;
-  const base_url = formData.get("base_url") as string;
-  const selectedFolder = (formData.get("selectedFolder") as string) || undefined;
-
-  const id = deobfuscateId(obfuscatedId);
-  if (!id) return { success: false, message: "ID tidak valid." };
-
-  const { items, filePath } = await getMusicList(selectedFolder);
-  if (!filePath) return { success: false, message: "File music.json tidak ditemukan." };
-
-  const idx = id - 1;
-  if (idx < 0 || idx >= items.length) return { success: false, message: "Index record tidak ditemukan." };
-
-  items[idx].music_title = music_title;
-  items[idx].music_url = music_url;
-  items[idx].base_url = base_url;
-
-  const rawItems = items.map((i) => ({
-    base_url: i.base_url,
-    music_title: i.music_title,
-    music_url: i.music_url,
-  }));
-
-  const saved = await saveMusicList(filePath, rawItems);
-  if (saved) {
-    const commit = await pushJsonCommit("music.json", "UPDATE", music_title);
-    revalidatePath("/admin/dashboard");
-    revalidatePath("/");
-    return { success: true, message: `Berhasil memperbarui musik! Commit Hash: ${commit.commitHash}` };
+  const storageMode = getStorageConfig().mode;
+  if (!isAuth) {
+    return {
+      success: false,
+      message: "Unauthorized: sesi admin tidak aktif.",
+      mode: storageMode,
+      pushed: false,
+      commitHash: "",
+    };
   }
 
-  return { success: false, message: "Gagal menyimpan ke file JSON." };
-}
-
-export async function deleteMusicAction(obfuscatedId: string, selectedFolder?: string) {
-  const isAuth = await isAdminAuthenticated();
-  if (!isAuth) return { success: false, message: "Unauthorized" };
-
-  const id = deobfuscateId(obfuscatedId);
-  if (!id) return { success: false, message: "ID tidak valid." };
-
-  const { items, filePath } = await getMusicList(selectedFolder);
-  if (!filePath) return { success: false, message: "File music.json tidak ditemukan." };
-
-  const idx = id - 1;
-  if (idx < 0 || idx >= items.length) return { success: false, message: "Record tidak ditemukan." };
-
-  const deletedTitle = items[idx].music_title;
-  items.splice(idx, 1);
-
-  const rawItems = items.map((i) => ({
-    base_url: i.base_url,
-    music_title: i.music_title,
-    music_url: i.music_url,
-  }));
-
-  const saved = await saveMusicList(filePath, rawItems);
-  if (saved) {
-    const commit = await pushJsonCommit("music.json", "DELETE", deletedTitle);
-    revalidatePath("/admin/dashboard");
-    revalidatePath("/");
-    return { success: true, message: `Berhasil menghapus musik! Commit Hash: ${commit.commitHash}` };
+  const safeFolder = normalizeRelativeFolderPath(input.relativeFolder);
+  if (!safeFolder || !isAllowedLoFileName(input.fileName)) {
+    return {
+      success: false,
+      message: "Target folder atau nama file tidak valid.",
+      mode: storageMode,
+      pushed: false,
+      commitHash: "",
+    };
   }
 
-  return { success: false, message: "Gagal menyimpan file JSON." };
-}
+  const message = input.commitMessage.trim() || `cms(${input.fileName}): UPDATE`;
+  const result = await commitLoFileContent({
+    relativeFolder: safeFolder,
+    fileName: input.fileName,
+    jsonString: input.jsonString,
+    commitMessage: message,
+    expectedSha: input.expectedSha,
+  });
 
-export async function createToggleAction(formData: FormData) {
-  const isAuth = await isAdminAuthenticated();
-  if (!isAuth) throw new Error("Unauthorized");
-
-  const key = formData.get("key") as string;
-  const state = formData.get("state") === "true";
-  const value = formData.get("value") as string;
-  const selectedFolder = (formData.get("selectedFolder") as string) || undefined;
-
-  if (!key) return { success: false, message: "Key wajib diisi." };
-
-  const { items, filePath } = await getToggleList(selectedFolder);
-  if (!filePath) return { success: false, message: "File toggle.json tidak ditemukan." };
-
-  const rawItems = items.map((i) => ({ key: i.key, state: i.state, value: i.value }));
-  rawItems.unshift({ key, state, value });
-
-  const saved = await saveToggleList(filePath, rawItems);
-  if (saved) {
-    const commit = await pushJsonCommit("toggle.json", "CREATE", key);
-    revalidatePath("/admin/dashboard");
-    revalidatePath("/");
-    return { success: true, message: `Berhasil menambahkan toggle! Commit Hash: ${commit.commitHash}` };
+  if (!result.success) {
+    return {
+      success: false,
+      message: result.error || "Gagal menyimpan perubahan.",
+      mode: result.mode,
+      pushed: false,
+      commitHash: "",
+    };
   }
 
-  return { success: false, message: "Gagal menyimpan file JSON." };
+  revalidatePath("/admin/dashboard");
+  revalidatePath("/admin/preview");
+
+  const statusText = result.pushed
+    ? `Berhasil commit & push ${input.fileName} ke GitHub (${result.commitHash})!`
+    : `Berhasil menyimpan ${input.fileName} ke disk lokal (GITHUB_TOKEN belum aktif — belum di-push).`;
+
+  return {
+    success: true,
+    message: statusText,
+    mode: result.mode,
+    pushed: result.pushed,
+    commitHash: result.commitHash,
+    commitUrl: result.commitUrl,
+  };
 }
 
-export async function updateToggleAction(formData: FormData) {
+export async function createFolderAction(
+  formData: FormData
+): Promise<{ success: boolean; message: string; relativePath?: string }> {
   const isAuth = await isAdminAuthenticated();
-  if (!isAuth) throw new Error("Unauthorized");
-
-  const obfuscatedId = formData.get("obfuscatedId") as string;
-  const key = formData.get("key") as string;
-  const state = formData.get("state") === "true";
-  const value = formData.get("value") as string;
-  const selectedFolder = (formData.get("selectedFolder") as string) || undefined;
-
-  const id = deobfuscateId(obfuscatedId);
-  if (!id) return { success: false, message: "ID tidak valid." };
-
-  const { items, filePath } = await getToggleList(selectedFolder);
-  if (!filePath) return { success: false, message: "File toggle.json tidak ditemukan." };
-
-  const idx = id - 1;
-  if (idx < 0 || idx >= items.length) return { success: false, message: "Record tidak ditemukan." };
-
-  items[idx].key = key;
-  items[idx].state = state;
-  items[idx].value = value;
-
-  const rawItems = items.map((i) => ({ key: i.key, state: i.state, value: i.value }));
-  const saved = await saveToggleList(filePath, rawItems);
-
-  if (saved) {
-    const commit = await pushJsonCommit("toggle.json", "UPDATE", key);
-    revalidatePath("/admin/dashboard");
-    revalidatePath("/");
-    return { success: true, message: `Berhasil memperbarui toggle! Commit Hash: ${commit.commitHash}` };
+  if (!isAuth) {
+    return { success: false, message: "Unauthorized" };
   }
-
-  return { success: false, message: "Gagal memperbarui file JSON." };
-}
-
-export async function deleteToggleAction(obfuscatedId: string, selectedFolder?: string) {
-  const isAuth = await isAdminAuthenticated();
-  if (!isAuth) return { success: false, message: "Unauthorized" };
-
-  const id = deobfuscateId(obfuscatedId);
-  if (!id) return { success: false, message: "ID tidak valid." };
-
-  const { items, filePath } = await getToggleList(selectedFolder);
-  if (!filePath) return { success: false, message: "File toggle.json tidak ditemukan." };
-
-  const idx = id - 1;
-  if (idx < 0 || idx >= items.length) return { success: false, message: "Record tidak ditemukan." };
-
-  const deletedKey = items[idx].key;
-  items.splice(idx, 1);
-
-  const rawItems = items.map((i) => ({ key: i.key, state: i.state, value: i.value }));
-  const saved = await saveToggleList(filePath, rawItems);
-
-  if (saved) {
-    const commit = await pushJsonCommit("toggle.json", "DELETE", deletedKey);
-    revalidatePath("/admin/dashboard");
-    revalidatePath("/");
-    return { success: true, message: `Berhasil menghapus toggle! Commit Hash: ${commit.commitHash}` };
-  }
-
-  return { success: false, message: "Gagal menghapus dari file JSON." };
-}
-
-export async function createFolderAction(formData: FormData) {
-  const isAuth = await isAdminAuthenticated();
-  if (!isAuth) throw new Error("Unauthorized");
 
   const topFolderName = (formData.get("topFolderName") as string) || "";
   const gameName = (formData.get("gameName") as string) || "";
@@ -241,16 +275,14 @@ export async function createFolderAction(formData: FormData) {
 
   const res = await createNewProjectFolder({ topFolderName, gameName });
   if (res.success) {
-    const commit = await pushJsonCommit("folder", "CREATE", `${topFolderName}/${gameName}`);
     revalidatePath("/admin/dashboard");
-    revalidatePath("/");
+    revalidatePath("/admin/preview");
     return {
       success: true,
-      message: `${res.message} Commit Hash: ${commit.commitHash}`,
+      message: res.message,
       relativePath: res.relativePath,
     };
   }
 
   return { success: false, message: res.message };
 }
-

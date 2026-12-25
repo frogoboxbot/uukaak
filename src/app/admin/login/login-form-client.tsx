@@ -6,6 +6,7 @@ import { GlassCard, Button, Input } from "@/app/_components/ui-components";
 
 export function LoginFormClient({
   dictAuth,
+  isPasswordConfigured,
 }: {
   dictAuth: {
     loginTitle: string;
@@ -13,7 +14,9 @@ export function LoginFormClient({
     passwordLabel: string;
     passwordPlaceholder: string;
     submitLogin: string;
+    envMissingWarning: string;
   };
+  isPasswordConfigured: boolean;
 }) {
   const [state, formAction, isPending] = useActionState(loginAdminAction, null);
   const [showPassword, setShowPassword] = useState(false);
@@ -27,6 +30,12 @@ export function LoginFormClient({
         <h1 className="text-2xl font-extrabold text-slate-900 dark:text-slate-100">{dictAuth.loginTitle}</h1>
         <p className="text-xs text-slate-500 dark:text-slate-400">{dictAuth.loginSubtitle}</p>
       </div>
+
+      {!isPasswordConfigured && (
+        <div className="p-3.5 rounded-xl bg-amber-500/10 border border-amber-500/30 text-amber-700 dark:text-amber-300 text-xs font-medium leading-relaxed">
+          ⚠️ {dictAuth.envMissingWarning}
+        </div>
+      )}
 
       <form action={formAction} className="flex flex-col gap-4">
         {state?.error && (
@@ -42,7 +51,7 @@ export function LoginFormClient({
             label={dictAuth.passwordLabel}
             placeholder={dictAuth.passwordPlaceholder}
             required
-            disabled={isPending}
+            disabled={isPending || !isPasswordConfigured}
             autoFocus
           />
           <button
@@ -54,7 +63,7 @@ export function LoginFormClient({
           </button>
         </div>
 
-        <Button type="submit" isLoading={isPending} className="w-full mt-2">
+        <Button type="submit" isLoading={isPending} disabled={!isPasswordConfigured} className="w-full mt-2">
           {dictAuth.submitLogin}
         </Button>
       </form>
