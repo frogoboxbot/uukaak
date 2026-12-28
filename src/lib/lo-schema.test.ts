@@ -36,7 +36,7 @@ describe("lo-schema", () => {
     expect(validateToggleList([{ key: "k", state: "true", value: "true" }]).valid).toBe(false);
   });
 
-  it("requires all 14 keys on monetize-apps.json and preserves order", () => {
+  it("requires all 15 keys on monetize-apps.json and preserves order", () => {
     const sample = {
       testAdmobAppId: "",
       testAdmobBanner: "",
@@ -52,6 +52,7 @@ describe("lo-schema", () => {
       unityInterstitialID: ["Interstitial_Android"],
       unityBannerId: [""],
       unityRewardedID: [""],
+      yandex_interstitial_id: "",
     };
 
     const res = validateMonetizeConfig(sample);

@@ -27,6 +27,7 @@ export interface MonetizeConfig {
   unityInterstitialID: string[];
   unityBannerId: string[];
   unityRewardedID: string[];
+  yandex_interstitial_id: string;
 }
 
 export interface ValidationResult<T> {
@@ -43,6 +44,7 @@ export const MONETIZE_STRING_KEYS = [
   "testAdmobRewarded",
   "admobAppId",
   "unityGameID",
+  "yandex_interstitial_id",
 ] as const;
 
 export const MONETIZE_ARRAY_KEYS = [
@@ -73,6 +75,7 @@ const MONETIZE_KEY_ORDER = [
   "unityInterstitialID",
   "unityBannerId",
   "unityRewardedID",
+  "yandex_interstitial_id",
 ] as const;
 const MONETIZE_ALLOWED_KEYS = new Set<string>(MONETIZE_KEY_ORDER);
 
@@ -251,7 +254,7 @@ export function validateToggleList(input: unknown): ValidationResult<RawToggleIt
 }
 
 /**
- * Validates `monetize-apps.json` strictly preserving all 14 keys in canonical order.
+ * Validates `monetize-apps.json` strictly preserving all 15 keys in canonical order.
  */
 export function validateMonetizeConfig(input: unknown): ValidationResult<MonetizeConfig> {
   const errors: string[] = [];
@@ -329,6 +332,7 @@ export function validateMonetizeConfig(input: unknown): ValidationResult<Monetiz
     unityInterstitialID: (input.unityInterstitialID as string[]).map((s) => s.trim()),
     unityBannerId: (input.unityBannerId as string[]).map((s) => s.trim()),
     unityRewardedID: (input.unityRewardedID as string[]).map((s) => s.trim()),
+    yandex_interstitial_id: (input.yandex_interstitial_id as string).trim(),
   };
 
   return { valid: true, data: normalized, errors, warnings };

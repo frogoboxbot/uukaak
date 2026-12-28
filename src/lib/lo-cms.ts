@@ -621,6 +621,7 @@ export async function createNewProjectFolder({
       unityInterstitialID: [""],
       unityBannerId: [""],
       unityRewardedID: [""],
+      yandex_interstitial_id: "",
     };
 
     const storage = getStorageConfig();

@@ -25,7 +25,8 @@ type MonetizeStringKey =
   | "testAdmobInterstitial"
   | "testAdmobRewarded"
   | "admobAppId"
-  | "unityGameID";
+  | "unityGameID"
+  | "yandex_interstitial_id";
 
 function cloneConfig(config: MonetizeConfig): MonetizeConfig {
   return {
@@ -43,6 +44,7 @@ function cloneConfig(config: MonetizeConfig): MonetizeConfig {
     unityInterstitialID: [...(config.unityInterstitialID ?? [])],
     unityBannerId: [...(config.unityBannerId ?? [])],
     unityRewardedID: [...(config.unityRewardedID ?? [])],
+    yandex_interstitial_id: config.yandex_interstitial_id ?? "",
   };
 }
 
@@ -206,7 +208,7 @@ export function MonetizeEditor({
         <div className="flex flex-col gap-1">
           <h3 className="text-lg font-bold text-slate-900 dark:text-slate-100">{title}</h3>
           <span className="text-xs text-slate-500 dark:text-slate-400">
-            Edit seluruh 14 key AdMob & Unity Ads — perubahan divalidasi & tampilkan diff sebelum commit.
+            Edit seluruh 15 key AdMob, Unity & Yandex Ads — perubahan divalidasi & tampilkan diff sebelum commit.
           </span>
         </div>
         <div className="flex items-center gap-2 flex-wrap">
@@ -346,6 +348,18 @@ export function MonetizeEditor({
                 values={draft.unityRewardedID}
                 placeholder="Rewarded_Android"
                 onChange={(next) => updateArray("unityRewardedID", next)}
+              />
+            </div>
+
+            {/* Yandex Ads */}
+            <div className="flex flex-col gap-4 p-4 rounded-xl bg-slate-100/80 dark:bg-slate-900/80 border border-slate-200 dark:border-slate-800">
+              <h4 className="font-bold text-sm text-indigo-600 dark:text-indigo-400">Yandex Ads</h4>
+              <Input
+                label="yandex_interstitial_id"
+                value={draft.yandex_interstitial_id}
+                placeholder="R-M-XXXXXXX-X"
+                onChange={(e) => updateString("yandex_interstitial_id", e.target.value)}
+                className="font-mono text-xs h-10"
               />
             </div>
 
