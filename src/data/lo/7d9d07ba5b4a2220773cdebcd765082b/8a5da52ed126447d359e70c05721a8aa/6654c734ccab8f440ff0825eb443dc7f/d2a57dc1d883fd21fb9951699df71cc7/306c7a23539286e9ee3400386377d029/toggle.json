@@ -6,7 +6,7 @@
   },
   {
     "key": "toggle_frogo_url_ads",
-    "state": true,
+    "state": false,
     "value": "true"
   }
 ]
